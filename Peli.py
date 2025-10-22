@@ -1,53 +1,70 @@
 import os
 import random
 import sys
+from collections import deque
 
-# Alustakohtainen näppäimen lukeminen
+# --- Näppäinten luku alustasta riippuen ---
 if os.name == "nt":  # Windows
     import msvcrt
-
     def get_key():
-        while True:
+        key = msvcrt.getch()
+        if key == b'\xe0' or key == b'\x00':
             key = msvcrt.getch()
-            if key == b'\xe0' or key == b'\x00':  # Nuolinäppäimet
-                key = msvcrt.getch()
-                return key
+            return key.decode()
+        return key.decode()
 else:  # Linux/macOS
-    import tty
-    import termios
-
+    import tty, termios
     def get_key():
         fd = sys.stdin.fileno()
         old_settings = termios.tcgetattr(fd)
         try:
             tty.setraw(fd)
             key = sys.stdin.read(1)
-            if key == '\x1b':  # ESC-sekvenssi nuolinäppäimille
+            if key == '\x1b':  # ESC-sekvenssi
                 key += sys.stdin.read(2)
             return key
         finally:
             termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
 
-# Labyrintin koko
-WIDTH, HEIGHT = 15, 10
+# --- Labyrintin generointi BFS-varmistuksella (aina ratkaistava) ---
+def luo_labyrintti(w, h):
+    while True:
+        lab = []
+        for y in range(h):
+            rivi = ""
+            for x in range(w):
+                if x == 0 or y == 0 or x == w-1 or y == h-1:
+                    rivi += "#"
+                else:
+                    rivi += "#" if random.random() < 0.3 else " "
+            lab.append(rivi)
+        exit_y = random.randint(1, h-2)
+        lab[exit_y] = lab[exit_y][:w-1] + "E"
 
-def luo_labyrintti():
-    lab = []
-    for y in range(HEIGHT):
-        rivi = ""
-        for x in range(WIDTH):
-            if x == 0 or y == 0 or x == WIDTH-1 or y == HEIGHT-1:
-                rivi += "#"
-            else:
-                rivi += "#" if random.random() < 0.3 else " "
-        lab.append(rivi)
-    # Aseta uloskäynti satunnaiseen paikkaan oikealle reunalle
-    exit_y = random.randint(1, HEIGHT-2)
-    lab[exit_y] = lab[exit_y][:WIDTH-1] + "E"
-    return lab
+        # Tarkista että reitti on olemassa
+        if onko_ratkaistavissa(lab, (1,1)):
+            return lab
 
-labyrintti = luo_labyrintti()
-x, y = 1, 1  # Pelaajan sijainti
+def onko_ratkaistavissa(lab, alku):
+    w, h = len(lab[0]), len(lab)
+    queue = deque([alku])
+    visited = set([alku])
+    while queue:
+        x, y = queue.popleft()
+        if lab[y][x] == "E":
+            return True
+        for dx, dy in [(1,0),(-1,0),(0,1),(0,-1)]:
+            nx, ny = x+dx, y+dy
+            if 0 <= nx < w and 0 <= ny < h and (nx,ny) not in visited:
+                if lab[ny][nx] != "#":
+                    visited.add((nx,ny))
+                    queue.append((nx,ny))
+    return False
+
+# --- Pääpeli ---
+WIDTH, HEIGHT = 21, 13
+labyrintti = luo_labyrintti(WIDTH, HEIGHT)
+x, y = 1, 1
 
 def tulosta_labyrintti():
     os.system("cls" if os.name == "nt" else "clear")
@@ -58,10 +75,9 @@ def tulosta_labyrintti():
             else:
                 print(merkki, end="")
         print()
+    print("\nESC = Poistu | Nuolinäppäimet = Liiku")
 
-print("🧩 Satunnainen tekstilabyrintti")
-print("Liiku nuolinäppäimillä ilman Enteriä. P = pelaaja, E = uloskäynti")
-print("Windows: käytä nuolinäppäimiä. Linux/macOS: käytä nuolia.\n")
+print("🧩 Tekstilabyrintti (ratkaistava!) 🧩")
 
 while True:
     tulosta_labyrintti()
@@ -69,32 +85,38 @@ while True:
 
     uusi_x, uusi_y = x, y
 
-    # Nuolinäppäinten käsittely
-    if os.name == "nt":  # Windows
-        if key == b'H':  # Ylös
+    # ESC-poistuminen
+    if key in ['\x1b', '\x1b\x1b', '\x1b[A'] and os.name != 'nt':
+        print("\nPeli suljetaan...")
+        break
+    if os.name == "nt" and key == '\x1b':
+        print("\nPeli suljetaan...")
+        break
+
+    # Nuolinäppäimet
+    if os.name == "nt":
+        if key == 'H':  # ylös
             uusi_y -= 1
-        elif key == b'P':  # Alas
+        elif key == 'P':  # alas
             uusi_y += 1
-        elif key == b'K':  # Vasen
+        elif key == 'K':  # vasen
             uusi_x -= 1
-        elif key == b'M':  # Oikea
+        elif key == 'M':  # oikea
             uusi_x += 1
-    else:  # Linux/macOS
-        if key == '\x1b[A':  # Ylös
+    else:
+        if key == '\x1b[A':  # ylös
             uusi_y -= 1
-        elif key == '\x1b[B':  # Alas
+        elif key == '\x1b[B':  # alas
             uusi_y += 1
-        elif key == '\x1b[D':  # Vasen
+        elif key == '\x1b[D':  # vasen
             uusi_x -= 1
-        elif key == '\x1b[C':  # Oikea
+        elif key == '\x1b[C':  # oikea
             uusi_x += 1
 
-    # Tarkista seinä
+    # Seinä- ja voitontarkistus
     if labyrintti[uusi_y][uusi_x] != "#":
         x, y = uusi_x, uusi_y
-
-    # Tarkista voitto
-    if labyrintti[y][x] == "E":
-        tulosta_labyrintti()
-        print("\n🎉 Löysit uloskäynnin! Onneksi olkoon!")
-        break
+        if labyrintti[y][x] == "E":
+            tulosta_labyrintti()
+            print("\n🎉 Löysit uloskäynnin! Onneksi olkoon!")
+            break
