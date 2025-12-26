@@ -35,6 +35,8 @@ def luo_labyrintti(w, h):
             for x in range(w):
                 if x == 0 or y == 0 or x == w-1 or y == h-1:
                     rivi += "#"
+                elif x == 1 and y == 1:
+                    rivi += " "  # KORJAUS: Aloituspaikka aina tyhjä!
                 else:
                     rivi += "#" if random.random() < 0.3 else " "
             lab.append(rivi)
@@ -85,8 +87,8 @@ while True:
 
     uusi_x, uusi_y = x, y
 
-    # ESC-poistuminen
-    if key in ['\x1b', '\x1b\x1b', '\x1b[A'] and os.name != 'nt':
+    # ESC-poistuminen (KORJAUS: poistettu '\x1b[A' joka on YLÖS-nuoli!)
+    if key == '\x1b' and os.name != 'nt':
         print("\nPeli suljetaan...")
         break
     if os.name == "nt" and key == '\x1b':
